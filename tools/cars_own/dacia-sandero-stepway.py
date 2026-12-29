@@ -452,17 +452,14 @@ def build_trim():
                               arc_segments=28, tube_segments=8)
         # Rocker cladding between the arches.
         black.box((sign * 0.882, 0.30, -0.09), (0.05, 0.19, 1.72))
-        # Door mouldings (front + rear) — the Stepway signature strip.
-        black.prism_zy([(0.72, 0.52), (0.70, 0.63), (-0.10, 0.615),
-                        (-0.12, 0.505)], sign * 0.872, sign * 0.898)
-        black.prism_zy([(-0.20, 0.615), (-0.98, 0.60), (-1.00, 0.50),
-                        (-0.22, 0.505)], sign * 0.872, sign * 0.898)
         # Door seams, beltline, handles (body colour).
         for z in (0.68, -0.14, -1.02):
             gloss.box((sign * 0.880, 0.72, z), (0.014, 0.58, 0.016))
         gloss.box((sign * 0.880, 1.005, -0.17), (0.014, 0.022, 1.70))
         for z in (0.38, -0.46):
-            paint.box((sign * 0.892, 0.915, z), (0.035, 0.04, 0.17))
+            black.cylinder_between((sign * 0.878, 0.905, z),
+                                   (sign * 0.896, 0.905, z), 0.032, 14)
+            gloss.box((sign * 0.898, 0.918, z), (0.018, 0.028, 0.15))
         # B and C pillars over the glass.
         gloss.box((sign * 0.760, 1.245, -0.105), (0.018, 0.39, 0.085))
         gloss.box((sign * 0.760, 1.24, -1.10), (0.018, 0.36, 0.11),
@@ -471,11 +468,13 @@ def build_trim():
         black.box((sign * 0.855, 1.045, 0.64), (0.15, 0.035, 0.05))
         paint.box((sign * 0.945, 1.085, 0.62), (0.075, 0.145, 0.22))
         gloss.box((sign * 0.945, 1.085, 0.505), (0.065, 0.12, 0.012))
-        # Satin roof rails on three feet.
-        silver.cylinder_between(
-            (sign * 0.51, 1.592, 0.22), (sign * 0.51, 1.592, -1.22), 0.024, 12)
-        for z in (0.16, -0.50, -1.16):
-            black.box((sign * 0.51, 1.562, z), (0.07, 0.045, 0.13))
+        # Chunky roof rails: dark body, silver top strip, tapered ends.
+        black.box((sign * 0.51, 1.585, -0.50), (0.075, 0.055, 1.42))
+        silver.box((sign * 0.51, 1.616, -0.50), (0.078, 0.014, 1.30))
+        black.box((sign * 0.51, 1.565, 0.26), (0.075, 0.05, 0.22),
+                  rot=(0.35, 0, 0))
+        black.box((sign * 0.51, 1.565, -1.26), (0.075, 0.05, 0.22),
+                  rot=(-0.35, 0, 0))
         # Headlight housing wrapping onto the flank (2015 swept lamp).
         gloss.prism_xy(
             [(sign * x, y) for x, y in
@@ -526,6 +525,9 @@ def build_trim():
     silver.prism_xy([(-.43, .215), (.43, .215), (.36, .36), (-.36, .36)],
                     -2.048, -2.005)
     gloss.box((0, 0.845, -2.045), (0.72, 0.045, 0.018))
+    black.prism_xy([(-.40, .55), (.40, .55), (.36, .80), (-.36, .80)],
+                   -2.045, -2.015)
+    paint.box((0, 1.505, -1.72), (1.08, 0.035, 0.24), rot=(0.18, 0, 0))
     shield(chrome, 0, 0.945, -2.052, 0.062, 0.088)
     chrome.cylinder_between((-0.48, 0.225, -1.92), (-0.48, 0.225, -2.04),
                             0.034, 14)
@@ -545,9 +547,6 @@ def build_trim():
                   rot=(0, sign * 0.5, 0))
         gloss.box((sign * 0.80, 0.60, -1.99), (0.014, 0.30, 0.05),
                   rot=(0, -sign * 0.5, 0))
-        # Character line sweeping along the doors.
-        gloss.box((sign * 0.884, 0.80, -0.10), (0.012, 0.016, 1.85),
-                  rot=(0.012, 0, 0))
     gloss.box((0, 1.055, -1.86), (1.30, 0.014, 0.03))
     # Hood creases.
     for sign in (1, -1):
@@ -702,9 +701,9 @@ def build_decals():
     """STEPWAY door decals + SANDERO tailgate letters (textured quads)."""
     g = Geom()
     for sign in (1, -1):
-        x = sign * 0.900
-        pts = [(x, 0.535, 0.62), (x, 0.535, 0.02),
-               (x, 0.605, 0.02), (x, 0.605, 0.62)]
+        x = sign * 0.886
+        pts = [(x, 0.882, 0.56), (x, 0.882, 0.16),
+               (x, 0.922, 0.16), (x, 0.922, 0.56)]
         uvs = [(0, 0), (1, 0), (1, 0.25), (0, 0.25)]
         if sign < 0:
             pts.reverse()
@@ -775,9 +774,10 @@ def build_wheel():
         bottom.indices.extend((a, c, b))
     rim.merged(bottom)
     for i in range(5):
-        a = 2 * math.pi * i / 5 + 0.35
-        centre = (0.078, 0.100 * math.sin(a), 0.100 * math.cos(a))
-        rim.box(centre, (0.038, 0.178, 0.078), rot=(a + math.pi / 2, 0, 0))
+        for off in (-0.17, 0.17):
+            a = 2 * math.pi * i / 5 + 0.35 + off
+            centre = (0.078, 0.102 * math.sin(a), 0.102 * math.cos(a))
+            rim.box(centre, (0.038, 0.185, 0.040), rot=(a + math.pi / 2, 0, 0))
     rim.cylinder_between((0.042, 0, 0), (0.100, 0, 0), 0.055, 20)
 
     disc = Geom()

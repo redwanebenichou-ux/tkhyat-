@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the TEKHYAT N11 Dacia Sandero Stepway (Mk III) model.
+"""Build the TEKHYAT N11 Dacia Sandero Stepway II (2015) model.
 
 The model is procedural and made for this game: metres, +Y up, +Z forward,
 ground at Y=0, and the node/material names the game expects
@@ -9,6 +9,7 @@ the garage).
 """
 
 import base64
+import io
 import json
 import math
 import struct
@@ -17,10 +18,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "models" / "cars" / "dacia-sandero-stepway.glb"
 
-WHEEL_Y = 0.326
-WHEEL_X = 0.76
-WHEEL_FRONT_Z = 1.24
-WHEEL_REAR_Z = -1.36
+WHEEL_Y = 0.316
+WHEEL_X = 0.745
+WHEEL_FRONT_Z = 1.205
+WHEEL_REAR_Z = -1.384
 
 
 def sub(a, b):
@@ -287,8 +288,8 @@ def arch_height(z):
     best = 0.0
     for centre in (WHEEL_FRONT_Z, WHEEL_REAR_Z):
         dz = abs(z - centre)
-        if dz < 0.405:
-            best = max(best, WHEEL_Y + math.sqrt(0.405 ** 2 - dz ** 2))
+        if dz < 0.395:
+            best = max(best, WHEEL_Y + math.sqrt(0.395 ** 2 - dz ** 2))
     return best
 
 
@@ -317,44 +318,48 @@ def cabin_profile(z, half_w, bottom, shoulder, top):
         top - 0.002, top - 0.010, top - 0.045, shoulder, shoulder - 0.05,
         shoulder - 0.16, bottom + 0.16, bottom + 0.03, bottom,
     ]
-    return [(f * half_w, y, z) for f, y in zip(PROFILE_X, ys)]
+    pts = []
+    for f, y in zip(PROFILE_X, ys):
+        taper = 1.0 - 0.16 * max(0.0, (y - shoulder) / max(0.01, top - shoulder))
+        pts.append((f * half_w * taper, y, z))
+    return pts
 
 
 def build_body():
     # z, half width, bottom, shoulder, top
     keys = [
-        (-2.04, .76, .36, .92, 1.00),
-        (-1.99, .855, .29, .97, 1.045),
-        (-1.88, .885, .24, 1.00, 1.06),
-        (-1.70, .89, .22, 1.01, 1.06),
-        (-1.00, .89, .22, 1.015, 1.055),
-        (-0.30, .885, .22, 1.02, 1.05),
-        (0.35, .885, .22, 1.015, 1.04),
-        (0.78, .89, .22, 1.00, 1.015),
-        (1.05, .89, .22, .97, .995),
-        (1.45, .89, .22, .94, .965),
-        (1.78, .885, .24, .915, .94),
-        (1.95, .855, .29, .875, .915),
-        (2.04, .77, .37, .83, .885),
+        (-2.04, .735, .34, .90, .985),
+        (-2.00, .845, .27, .96, 1.03),
+        (-1.90, .875, .225, .995, 1.055),
+        (-1.70, .878, .215, 1.005, 1.06),
+        (-1.00, .878, .215, 1.01, 1.055),
+        (-0.30, .875, .215, 1.015, 1.05),
+        (0.35, .875, .215, 1.01, 1.04),
+        (0.75, .878, .215, .995, 1.02),
+        (1.05, .878, .215, .965, .995),
+        (1.45, .878, .215, .925, .955),
+        (1.78, .87, .23, .885, .915),
+        (1.96, .84, .28, .845, .88),
+        (2.04, .75, .36, .80, .845),
     ]
     zs = [k[0] for k in keys]
     for centre in (WHEEL_REAR_Z, WHEEL_FRONT_Z):
         zs.extend(centre + d for d in
-                  (-.405, -.35, -.27, -.18, -.09, 0, .09, .18, .27, .35, .405))
+                  (-.395, -.34, -.26, -.17, -.085, 0, .085, .17, .26, .34, .395))
     zs = sorted(set(round(z, 3) for z in zs))
     lower = Geom()
     lower.loft([body_profile(z, *interp(keys, z)) for z in zs])
 
     cabin_keys = [
-        (-1.82, .68, .97, 1.08, 1.10),
-        (-1.70, .725, .97, 1.20, 1.25),
-        (-1.52, .75, .97, 1.40, 1.50),
-        (-1.30, .755, .97, 1.425, 1.545),
-        (-0.40, .75, .97, 1.435, 1.552),
-        (0.18, .74, .97, 1.43, 1.548),
-        (0.44, .72, .97, 1.40, 1.50),
-        (0.74, .705, .97, 1.16, 1.26),
-        (1.04, .69, .97, 1.03, 1.075),
+        (-1.86, .66, .96, 1.06, 1.09),
+        (-1.74, .715, .96, 1.18, 1.23),
+        (-1.56, .745, .96, 1.38, 1.475),
+        (-1.34, .75, .96, 1.42, 1.53),
+        (-0.40, .745, .96, 1.43, 1.545),
+        (0.10, .735, .96, 1.425, 1.54),
+        (0.34, .715, .96, 1.39, 1.485),
+        (0.66, .70, .96, 1.14, 1.235),
+        (0.96, .685, .96, 1.02, 1.06),
     ]
     cabin = Geom()
     cabin.loft([cabin_profile(z, *interp(cabin_keys, z))
@@ -364,17 +369,17 @@ def build_body():
 
 def build_glass():
     g = Geom()
-    # Windshield and rear window.
-    g.quad((-0.64, 1.055, 1.015), (0.64, 1.055, 1.015),
-           (0.585, 1.49, 0.465), (-0.585, 1.49, 0.465))
-    g.quad((0.62, 1.10, -1.805), (-0.62, 1.10, -1.805),
-           (-0.575, 1.485, -1.545), (0.575, 1.485, -1.545))
+    # Windshield (2015: base well forward, fairly upright) and rear window.
+    g.quad((-0.63, 1.035, 0.945), (0.63, 1.035, 0.945),
+           (0.575, 1.475, 0.355), (-0.575, 1.475, 0.355))
+    g.quad((0.61, 1.085, -1.845), (-0.61, 1.085, -1.845),
+           (-0.565, 1.465, -1.575), (0.565, 1.465, -1.575))
     for sign in (1, -1):
-        x = sign * 0.763
-        front = [(x, 1.075, 0.72), (x, 1.425, 0.40),
-                 (x, 1.445, -0.04), (x, 1.075, -0.04)]
-        rear = [(x, 1.075, -0.13), (x, 1.44, -0.13),
-                (x, 1.43, -0.94), (x, 1.19, -1.34), (x, 1.075, -1.24)]
+        x = sign * 0.756
+        front = [(x, 1.06, 0.66), (x, 1.40, 0.36),
+                 (x, 1.43, -0.06), (x, 1.06, -0.06)]
+        rear = [(x, 1.06, -0.15), (x, 1.43, -0.15),
+                (x, 1.425, -0.92), (x, 1.20, -1.30), (x, 1.06, -1.22)]
         if sign < 0:
             front.reverse()
             rear.reverse()
@@ -383,119 +388,156 @@ def build_glass():
     return g
 
 
+def shield(g, cx, cy, z, w, h):
+    """Dacia shield badge outline (pre-2022 logo) as a flat prism."""
+    pts = [(cx - w, cy + h * .55), (cx + w, cy + h * .55),
+           (cx + w * .82, cy - h * .25), (cx, cy - h),
+           (cx - w * .82, cy - h * .25)]
+    g.prism_xy(pts, z - .008, z + .008)
+
+
 def build_trim():
-    """Returns {material_name: Geom} for the trim node."""
+    """Returns {material_name: Geom} for the trim node (2015 Stepway II)."""
     black = Geom()       # black_plastic
     gloss = Geom()       # black_gloss
     chrome = Geom()      # chrome
     silver = Geom()      # silver_trim
-    copper = Geom()      # accent_copper
+    paint = Geom()       # paint (mirror caps, handles)
+    amber = Geom()       # indicator
+    red = Geom()         # reflector
 
     # Underbody and dark wheel-well backs.
-    black.box((0, 0.20, 0), (1.52, 0.10, 3.72))
+    black.box((0, 0.19, 0), (1.50, 0.10, 3.70))
     for sign in (1, -1):
         for z in (WHEEL_FRONT_Z, WHEEL_REAR_Z):
-            black.disc_x((sign * 0.63, WHEEL_Y, z), 0.40)
-            black.torus_arc_x((sign * 0.892, WHEEL_Y, z), 0.402, 0.044)
+            black.disc_x((sign * 0.62, WHEEL_Y, z), 0.39)
+            # Wide Stepway arch cladding hugging the wheel opening.
+            black.torus_arc_x((sign * 0.882, WHEEL_Y, z), 0.382, 0.042,
+                              arc_segments=28, tube_segments=8)
         # Rocker cladding between the arches.
-        black.box((sign * 0.895, 0.315, -0.06), (0.045, 0.20, 1.78))
-        # Stepway side moulding with a copper pinstripe.
-        x0, x1 = sign * 0.888, sign * 0.912
-        black.prism_zy(
-            [(0.74, 0.50), (0.66, 0.62), (-0.72, 0.58), (-0.80, 0.47)], x0, x1)
-        copper.box((sign * 0.914, 0.575, -0.03), (0.012, 0.018, 1.34),
-                   rot=(0.018 * sign, 0, 0))
-        # Door seams, beltline and handles.
-        for z in (0.64, -0.16, -1.00):
-            gloss.box((sign * 0.892, 0.72, z), (0.014, 0.58, 0.016))
-        gloss.box((sign * 0.892, 1.015, -0.18), (0.014, 0.022, 1.72))
-        for z in (0.36, -0.44):
-            chrome.box((sign * 0.900, 0.925, z), (0.030, 0.035, 0.17))
+        black.box((sign * 0.882, 0.30, -0.09), (0.05, 0.19, 1.72))
+        # Door mouldings (front + rear) — the Stepway signature strip.
+        black.prism_zy([(0.72, 0.52), (0.70, 0.63), (-0.10, 0.615),
+                        (-0.12, 0.505)], sign * 0.872, sign * 0.898)
+        black.prism_zy([(-0.20, 0.615), (-0.98, 0.60), (-1.00, 0.50),
+                        (-0.22, 0.505)], sign * 0.872, sign * 0.898)
+        # Door seams, beltline, handles (body colour).
+        for z in (0.68, -0.14, -1.02):
+            gloss.box((sign * 0.880, 0.72, z), (0.014, 0.58, 0.016))
+        gloss.box((sign * 0.880, 1.005, -0.17), (0.014, 0.022, 1.70))
+        for z in (0.38, -0.46):
+            paint.box((sign * 0.892, 0.915, z), (0.035, 0.04, 0.17))
         # B and C pillars over the glass.
-        gloss.box((sign * 0.766, 1.26, -0.085), (0.018, 0.39, 0.075))
-        gloss.box((sign * 0.766, 1.25, -1.08), (0.018, 0.36, 0.10),
-                  rot=(-0.42, 0, 0))
-        # Mirrors.
-        black.box((sign * 0.875, 1.06, 0.70), (0.16, 0.035, 0.05))
-        black.box((sign * 0.955, 1.10, 0.68), (0.075, 0.15, 0.23))
-        gloss.box((sign * 0.955, 1.10, 0.562), (0.065, 0.125, 0.012))
-        copper.box((sign * 0.995, 1.045, 0.68), (0.012, 0.025, 0.18))
-        # Roof rails and feet.
+        gloss.box((sign * 0.760, 1.245, -0.105), (0.018, 0.39, 0.085))
+        gloss.box((sign * 0.760, 1.24, -1.10), (0.018, 0.36, 0.11),
+                  rot=(-0.40, 0, 0))
+        # Mirrors: black arm, body-colour cap, glass facing rear.
+        black.box((sign * 0.855, 1.045, 0.64), (0.15, 0.035, 0.05))
+        paint.box((sign * 0.945, 1.085, 0.62), (0.075, 0.145, 0.22))
+        gloss.box((sign * 0.945, 1.085, 0.505), (0.065, 0.12, 0.012))
+        # Satin roof rails on three feet.
         silver.cylinder_between(
-            (sign * 0.52, 1.588, 0.28), (sign * 0.52, 1.588, -1.18), 0.026, 12)
-        for z in (0.22, -0.45, -1.10):
-            black.box((sign * 0.52, 1.562, z), (0.07, 0.045, 0.13))
-        # Headlight / taillight housings.
+            (sign * 0.51, 1.592, 0.22), (sign * 0.51, 1.592, -1.22), 0.024, 12)
+        for z in (0.16, -0.50, -1.16):
+            black.box((sign * 0.51, 1.562, z), (0.07, 0.045, 0.13))
+        # Headlight housing wrapping onto the flank (2015 swept lamp).
         gloss.prism_xy(
             [(sign * x, y) for x, y in
-             ((.32, .755), (.79, .775), (.845, .875), (.69, .935), (.36, .915))],
-            2.012, 2.048)
+             ((.30, .72), (.78, .74), (.845, .83), (.70, .905), (.34, .885))],
+            1.985, 2.045)
+        gloss.prism_zy(
+            [(2.00, .76), (1.62, .80), (1.58, .875), (1.98, .885)],
+            sign * 0.845, sign * 0.885)
+        # Twin round reflectors + amber indicator inside the lamp.
+        for cx, r in ((0.47, 0.062), (0.65, 0.075)):
+            chrome.cylinder_between((sign * cx, 0.815, 2.040),
+                                    (sign * cx, 0.815, 2.056), r, 20)
+        amber.box((sign * 0.80, 0.80, 2.045), (0.07, 0.09, 0.02))
+        # Taillight housing at the rear corner.
         gloss.prism_xy(
             [(sign * x, y) for x, y in
-             ((.34, .905), (.80, .915), (.845, 1.005), (.68, 1.055), (.38, 1.035))],
-            -2.048, -2.012)
-        # Fog lamp bezels and rear reflectors.
-        black.cylinder_between(
-            (sign * 0.63, 0.475, 2.015), (sign * 0.63, 0.475, 2.055), 0.075, 18)
-        copper.box((sign * 0.68, 0.42, -2.052), (0.20, 0.035, 0.018))
+             ((.36, .86), (.79, .87), (.84, .97), (.68, 1.03), (.40, 1.01))],
+            -2.045, -1.985)
+        gloss.prism_zy(
+            [(-2.00, .885), (-1.78, .895), (-1.76, .985), (-1.98, 1.005)],
+            sign * 0.845, sign * 0.885)
+        # Fog lamp in a black bezel with silver surround; rear reflector.
+        silver.cylinder_between((sign * 0.62, 0.455, 2.005),
+                                (sign * 0.62, 0.455, 2.045), 0.082, 20)
+        black.cylinder_between((sign * 0.62, 0.455, 2.040),
+                               (sign * 0.62, 0.455, 2.058), 0.068, 20)
+        red.box((sign * 0.66, 0.40, -2.048), (0.20, 0.035, 0.018))
+        # Side indicator repeater on the front wing.
+        amber.box((sign * 0.885, 0.86, 0.86), (0.014, 0.035, 0.09))
 
-    # Front grille, chrome bars and the Dacia link badge (abstracted).
-    gloss.prism_xy([(-.50, .665), (.50, .665), (.46, .885), (-.46, .885)],
-                   2.018, 2.052)
-    for y in (0.735, 0.805):
-        chrome.box((0, y, 2.056), (0.88, 0.026, 0.016))
-    for dx, dy, rz in ((-.055, .045, .72), (.055, .045, -.72),
-                       (-.055, -.045, -.72), (.055, -.045, .72)):
-        chrome.box((dx, 0.775 + dy, 2.066), (0.105, 0.026, 0.016), rot=(0, 0, rz))
-    # Front bumper, intake and skid plate.
-    black.prism_xy([(-.82, .30), (.82, .30), (.78, .625), (-.78, .625)],
+    # 2015 grille: black trapezoid, two chrome bars, shield badge.
+    gloss.prism_xy([(-.52, .635), (.52, .635), (.47, .875), (-.47, .875)],
                    1.995, 2.045)
-    gloss.box((0, 0.405, 2.052), (0.92, 0.13, 0.018))
-    silver.prism_xy([(-.46, .235), (.46, .235), (.38, .385), (-.38, .385)],
-                    2.020, 2.058)
-    # Rear bumper, skid plate, tailgate strip and exhaust.
-    black.prism_xy([(-.82, .29), (.82, .29), (.78, .60), (-.78, .60)],
-                   -2.045, -1.995)
-    silver.prism_xy([(-.44, .225), (.44, .225), (.37, .37), (-.37, .37)],
-                    -2.058, -2.020)
-    chrome.box((0, 0.885, -2.052), (0.78, 0.035, 0.018))
-    chrome.cylinder_between((-0.50, 0.235, -1.94), (-0.50, 0.235, -2.06),
-                            0.037, 14)
-    # Shark-fin antenna and wipers.
-    black.prism_zy([(-1.28, 1.545), (-1.12, 1.545), (-1.20, 1.625)],
-                   -0.018, 0.018)
+    for y in (0.705, 0.805):
+        chrome.box((0, y, 2.050), (0.92, 0.030, 0.018))
+    shield(chrome, 0, 0.755, 2.058, 0.075, 0.105)
+    shield(gloss, 0, 0.755, 2.068, 0.048, 0.072)
+    # Front bumper, intake slots and silver skid plate.
+    black.prism_xy([(-.81, .285), (.81, .285), (.77, .60), (-.77, .60)],
+                   1.975, 2.035)
+    for y in (0.50, 0.545):
+        gloss.box((0, y, 2.040), (0.86, 0.022, 0.016))
+    silver.prism_xy([(-.45, .225), (.45, .225), (.37, .375), (-.37, .375)],
+                    2.005, 2.048)
+    # Rear bumper, skid plate, tailgate handle strip, shield, exhaust.
+    black.prism_xy([(-.81, .275), (.81, .275), (.77, .58), (-.77, .58)],
+                   -2.035, -1.975)
+    silver.prism_xy([(-.43, .215), (.43, .215), (.36, .36), (-.36, .36)],
+                    -2.048, -2.005)
+    gloss.box((0, 0.845, -2.045), (0.72, 0.045, 0.018))
+    shield(chrome, 0, 0.945, -2.052, 0.062, 0.088)
+    chrome.cylinder_between((-0.48, 0.225, -1.92), (-0.48, 0.225, -2.04),
+                            0.034, 14)
+    # Roof antenna rod (front of roof, 2015) and wipers.
+    black.cylinder_between((0, 1.545, 0.30), (0, 1.79, 0.16), 0.006, 8)
+    black.cylinder_between((0, 1.535, 0.315), (0, 1.565, 0.295), 0.022, 10)
     for sign in (1, -1):
-        black.box((sign * 0.30, 1.085, 0.995), (0.52, 0.018, 0.028),
-                  rot=(-0.72, 0, sign * 0.10))
+        black.box((sign * 0.29, 1.06, 0.92), (0.50, 0.016, 0.026),
+                  rot=(-0.70, 0, sign * 0.10))
+    black.box((0.18, 1.13, -1.83), (0.36, 0.015, 0.024), rot=(0.62, 0, -0.5))
+    # Hood creases.
+    for sign in (1, -1):
+        gloss.box((sign * 0.46, 0.985, 1.42), (0.016, 0.012, 0.95),
+                  rot=(0.10, 0, 0))
     return {
         "black_plastic": black,
         "black_gloss": gloss,
         "chrome": chrome,
         "silver_trim": silver,
-        "accent_copper": copper,
+        "paint": paint,
+        "indicator_amber": amber,
+        "reflector_red": red,
     }
 
 
 def build_headlights():
     g = Geom()
     for sign in (1, -1):
-        # Y-shaped daytime running light.
-        g.box((sign * 0.60, 0.882, 2.056), (0.44, 0.038, 0.020),
-              rot=(0, 0, sign * -0.05))
-        g.box((sign * 0.475, 0.815, 2.056), (0.038, 0.155, 0.020),
-              rot=(0, 0, sign * 0.52))
-        g.cylinder_between((sign * 0.63, 0.475, 2.052),
-                           (sign * 0.63, 0.475, 2.062), 0.052, 18)
+        for cx, r in ((0.47, 0.045), (0.65, 0.058)):
+            g.cylinder_between((sign * cx, 0.815, 2.052),
+                               (sign * cx, 0.815, 2.062), r, 20)
+        g.cylinder_between((sign * 0.62, 0.455, 2.055),
+                           (sign * 0.62, 0.455, 2.066), 0.050, 18)
     return g
 
 
 def build_brake_lights():
     g = Geom()
     for sign in (1, -1):
-        g.box((sign * 0.60, 1.005, -2.056), (0.42, 0.042, 0.020),
-              rot=(0, 0, sign * 0.04))
-        g.box((sign * 0.485, 0.945, -2.056), (0.040, 0.14, 0.020),
-              rot=(0, 0, sign * -0.50))
+        # 2015 rear lamp: two stacked red blocks with a clear band.
+        g.prism_xy([(sign * x, y) for x, y in
+                    ((.40, .955), (.78, .955), (.82, 1.005), (.66, 1.025),
+                     (.42, 1.005))], -2.058, -2.045)
+        g.prism_xy([(sign * x, y) for x, y in
+                    ((.40, .875), (.78, .875), (.80, .915), (.42, .915))],
+                    -2.058, -2.045)
+        g.prism_zy([(-2.01, .90), (-1.80, .905), (-1.79, .98),
+                    (-1.99, .99)], sign * 0.878, sign * 0.892)
     return g
 
 
@@ -504,13 +546,127 @@ def build_lens():
     for sign in (1, -1):
         g.prism_xy(
             [(sign * x, y) for x, y in
-             ((.34, .765), (.78, .785), (.83, .87), (.68, .925), (.38, .905))],
-            2.052, 2.060)
+             ((.32, .735), (.77, .755), (.835, .83), (.69, .895), (.36, .875))],
+            2.045, 2.056)
+        g.prism_zy([(2.00, .775), (1.63, .815), (1.60, .865), (1.98, .875)],
+                   sign * 0.880, sign * 0.892)
         g.prism_xy(
             [(sign * x, y) for x, y in
-             ((.36, .915), (.79, .925), (.83, 1.0), (.67, 1.045), (.40, 1.025))],
-            -2.060, -2.052)
+             ((.38, .875), (.78, .885), (.83, .965), (.67, 1.02), (.42, 1.0))],
+            -2.056, -2.045)
     return g
+
+
+def build_cabin():
+    """2015 interior visible through the glass: dash, wheel, seats."""
+    dash = Geom()    # interior_dark
+    seat = Geom()    # seat_fabric
+    chrome = Geom()
+    # Dashboard slab, glovebox, centre stack.
+    dash.box((0, 0.98, 0.72), (1.34, 0.16, 0.34), rot=(0.18, 0, 0))
+    dash.box((-0.36, 0.86, 0.62), (0.52, 0.20, 0.10))
+    dash.box((0, 0.82, 0.60), (0.34, 0.42, 0.12), rot=(0.10, 0, 0))
+    # Round vents with chrome rings, MediaNav screen, climate knobs.
+    for x in (-0.52, -0.13, 0.13, 0.52):
+        dash.cylinder_between((x, 0.99, 0.565), (x, 0.99, 0.60), 0.045, 16)
+        chrome.cylinder_between((x, 0.99, 0.595), (x, 0.99, 0.605), 0.048, 16)
+    gloss_screen = Geom()
+    gloss_screen.box((0, 0.88, 0.545), (0.24, 0.15, 0.02), rot=(0.10, 0, 0))
+    for x in (-0.11, 0, 0.11):
+        chrome.cylinder_between((x, 0.70, 0.555), (x, 0.70, 0.585), 0.032, 14)
+    # Instrument binnacle + three dials.
+    dash.box((0.36, 1.00, 0.66), (0.42, 0.14, 0.22), rot=(0.25, 0, 0))
+    for x, r in ((0.22, 0.052), (0.36, 0.062), (0.50, 0.052)):
+        chrome.cylinder_between((x, 0.995, 0.575), (x, 0.995, 0.59), r, 18)
+    # Steering wheel (4-spoke 2015) on a column.
+    wheel = Geom()
+    wheel.torus_arc_x((0, 0, 0), 0.185, 0.021, arc_segments=36, tube_segments=8)
+    bottom = Geom()
+    bottom.verts = [(vx, -vy, vz) for vx, vy, vz in wheel.verts]
+    bottom.normals = [(nx, -ny, nz) for nx, ny, nz in wheel.normals]
+    bottom.uvs = list(wheel.uvs)
+    for i in range(0, len(wheel.indices), 3):
+        a, b, c = wheel.indices[i:i + 3]
+        bottom.indices.extend((a, c, b))
+    wheel.merged(bottom)
+    # Rotate torus (built in YZ plane) into the XY plane facing the driver.
+    rot = Geom()
+    rot.verts = [(vz, vy, vx) for vx, vy, vz in wheel.verts]
+    rot.normals = [(nz, ny, nx) for nx, ny, nz in wheel.normals]
+    rot.uvs = list(wheel.uvs)
+    rot.indices = list(wheel.indices)
+    dash.merged(rot)
+    dash.box((0, 0, 0), (0.34, 0.045, 0.035))
+    dash.box((0, -0.09, 0), (0.05, 0.18, 0.035))
+    dash.box((0, 0, 0.01), (0.17, 0.13, 0.05))
+    tilt = 0.42
+    dash2 = Geom()
+    dash2.verts = dash.verts[:len(dash.verts) - len(rot.verts) - 72]
+    dash2.normals = dash.normals[:len(dash2.verts)]
+    dash2.uvs = dash.uvs[:len(dash2.verts)]
+    keep = len(dash2.verts)
+    dash2.indices = [i for i in dash.indices if i < keep]
+    wheel_parts = Geom()
+    wheel_parts.merged(rot)
+    wheel_parts.box((0, 0, 0), (0.34, 0.045, 0.035))
+    wheel_parts.box((0, -0.09, 0), (0.05, 0.18, 0.035))
+    wheel_parts.box((0, 0, 0.01), (0.17, 0.13, 0.05))
+    placed = Geom()
+    for (x, y, z), (nx, ny, nz) in zip(wheel_parts.verts, wheel_parts.normals):
+        yy = y * math.cos(tilt) - z * math.sin(tilt)
+        zz = y * math.sin(tilt) + z * math.cos(tilt)
+        placed.verts.append((x + 0.36, yy + 0.94, zz + 0.42))
+        placed.normals.append((nx, ny * math.cos(tilt) - nz * math.sin(tilt),
+                               ny * math.sin(tilt) + nz * math.cos(tilt)))
+    placed.uvs = list(wheel_parts.uvs)
+    placed.indices = list(wheel_parts.indices)
+    dash2.merged(placed)
+    dash2.cylinder_between((0.36, 0.90, 0.46), (0.36, 0.97, 0.62), 0.035, 10)
+    # Centre console, gear lever, handbrake.
+    dash2.box((0, 0.62, 0.18), (0.30, 0.22, 0.85))
+    dash2.cylinder_between((0, 0.72, 0.34), (0, 0.86, 0.30), 0.016, 8)
+    dash2.box((0, 0.885, 0.295), (0.055, 0.07, 0.055))
+    dash2.box((0, 0.70, -0.02), (0.05, 0.04, 0.30), rot=(-0.18, 0, 0))
+    # Door cards.
+    for sign in (1, -1):
+        dash2.box((sign * 0.70, 0.82, 0.28), (0.06, 0.42, 0.95))
+        dash2.box((sign * 0.70, 0.82, -0.62), (0.06, 0.42, 0.80))
+        chrome.box((sign * 0.665, 0.94, 0.02), (0.02, 0.035, 0.16))
+    # Front seats + rear bench with headrests.
+    for sign in (1, -1):
+        seat.box((sign * 0.36, 0.58, -0.12), (0.52, 0.14, 0.52))
+        seat.box((sign * 0.36, 0.92, -0.40), (0.52, 0.62, 0.14), rot=(-0.16, 0, 0))
+        seat.box((sign * 0.36, 1.30, -0.47), (0.24, 0.16, 0.09), rot=(-0.16, 0, 0))
+    seat.box((0, 0.60, -0.92), (1.24, 0.16, 0.48))
+    seat.box((0, 0.94, -1.18), (1.24, 0.58, 0.14), rot=(-0.14, 0, 0))
+    for x in (-0.42, 0, 0.42):
+        seat.box((x, 1.30, -1.24), (0.22, 0.15, 0.09), rot=(-0.14, 0, 0))
+    # Rear-view mirror and sun visors.
+    dash2.box((0, 1.36, 0.30), (0.26, 0.075, 0.025))
+    for sign in (1, -1):
+        dash2.box((sign * 0.34, 1.43, 0.26), (0.44, 0.02, 0.16), rot=(0.35, 0, 0))
+    return {"interior_dark": dash2, "seat_fabric": seat,
+            "chrome": chrome, "black_gloss": gloss_screen}
+
+
+def build_decals():
+    """STEPWAY door decals + SANDERO tailgate letters (textured quads)."""
+    g = Geom()
+    for sign in (1, -1):
+        x = sign * 0.900
+        pts = [(x, 0.535, 0.62), (x, 0.535, 0.02),
+               (x, 0.605, 0.02), (x, 0.605, 0.62)]
+        uvs = [(0, 0), (1, 0), (1, 0.25), (0, 0.25)]
+        if sign < 0:
+            pts.reverse()
+            uvs = [(1, 0), (0, 0), (0, 0.25), (1, 0.25)]
+        g.polygon(pts, uvs=uvs)
+    # SANDERO letters above the rear plate.
+    g.polygon([(0.34, 0.815, -2.052), (-0.34, 0.815, -2.052),
+               (-0.34, 0.875, -2.052), (0.34, 0.875, -2.052)],
+              uvs=[(1, 0.30), (0, 0.30), (0, 0.50), (1, 0.50)])
+    return g
+
 
 
 def build_plate(front=True):
@@ -528,15 +684,15 @@ def build_wheel():
     """Left wheel (outer face towards +X); mirror for the right side."""
     tire = Geom()
     tire.lathe_x([
-        (-0.085, 0.205), (-0.104, 0.252), (-0.108, 0.298),
-        (-0.092, 0.324), (0.0, 0.330), (0.092, 0.324),
-        (0.108, 0.298), (0.104, 0.252), (0.085, 0.205),
-        (-0.085, 0.205),
-    ], segments=44)
+        (-0.082, 0.198), (-0.100, 0.242), (-0.104, 0.286),
+        (-0.088, 0.311), (0.0, 0.316), (0.088, 0.311),
+        (0.104, 0.286), (0.100, 0.242), (0.082, 0.198),
+        (-0.082, 0.198),
+    ], segments=48)
     # Sidewall rings.
-    for x in (0.106, -0.106):
+    for x in (0.102, -0.102):
         ring = Geom()
-        ring.torus_arc_x((x, 0, 0), 0.272, 0.006, arc_segments=36,
+        ring.torus_arc_x((x, 0, 0), 0.262, 0.006, arc_segments=36,
                          tube_segments=6)
         # torus_arc_x only draws the top half; mirror it for the bottom.
         bottom = Geom()
@@ -549,11 +705,11 @@ def build_wheel():
         tire.merged(ring).merged(bottom)
 
     dark = Geom()
-    dark.lathe_x([(-0.085, 0.207), (0.085, 0.207)], segments=36)
-    dark.disc_x((0.062, 0, 0), 0.205, segments=36)
+    dark.lathe_x([(-0.082, 0.200), (0.082, 0.200)], segments=36)
+    dark.disc_x((0.058, 0, 0), 0.198, segments=36)
 
     rim = Geom()
-    rim.torus_arc_x((0.088, 0, 0), 0.196, 0.016, arc_segments=36,
+    rim.torus_arc_x((0.084, 0, 0), 0.190, 0.015, arc_segments=36,
                     tube_segments=8)
     bottom = Geom()
     src = rim
@@ -566,12 +722,12 @@ def build_wheel():
     rim.merged(bottom)
     for i in range(5):
         a = 2 * math.pi * i / 5 + 0.35
-        centre = (0.082, 0.105 * math.sin(a), 0.105 * math.cos(a))
-        rim.box(centre, (0.040, 0.185, 0.062), rot=(a + math.pi / 2, 0, 0))
-    rim.cylinder_between((0.045, 0, 0), (0.105, 0, 0), 0.058, 20)
+        centre = (0.078, 0.100 * math.sin(a), 0.100 * math.cos(a))
+        rim.box(centre, (0.038, 0.178, 0.078), rot=(a + math.pi / 2, 0, 0))
+    rim.cylinder_between((0.042, 0, 0), (0.100, 0, 0), 0.055, 20)
 
     disc = Geom()
-    disc.cylinder_between((0.010, 0, 0), (0.045, 0, 0), 0.145, 28)
+    disc.cylinder_between((0.008, 0, 0), (0.042, 0, 0), 0.138, 28)
     return {
         "tire_rubber": tire,
         "black_plastic": dark,
@@ -593,7 +749,11 @@ MATERIALS = [
     ("black_gloss", [0.008, 0.008, 0.009, 1.0], 0.0, 0.12, None),
     ("chrome", [0.72, 0.73, 0.75, 1.0], 1.0, 0.18, None),
     ("silver_trim", [0.55, 0.57, 0.59, 1.0], 0.85, 0.32, None),
-    ("accent_copper", [0.55, 0.26, 0.13, 1.0], 0.65, 0.34, None),
+    ("indicator_amber", [0.85, 0.42, 0.05, 1.0], 0.0, 0.25, [0.20, 0.08, 0.0]),
+    ("reflector_red", [0.45, 0.01, 0.01, 1.0], 0.0, 0.25, None),
+    ("interior_dark", [0.030, 0.030, 0.033, 1.0], 0.0, 0.82, None),
+    ("seat_fabric", [0.055, 0.055, 0.062, 1.0], 0.0, 0.95, None),
+    ("decal", [1.0, 1.0, 1.0, 1.0], 0.0, 0.5, None),
     ("tire_rubber", [0.014, 0.014, 0.015, 1.0], 0.0, 0.85, None),
     ("rim_alloy", [0.55, 0.56, 0.58, 1.0], 0.9, 0.28, None),
     ("brake_disc", [0.42, 0.43, 0.44, 1.0], 0.9, 0.38, None),
@@ -612,17 +772,38 @@ def build_meshes():
         ("headlights", [("headlight_emissive", build_headlights())], None),
         ("lens", [("lens_clear", build_lens())], None),
         ("plate_front", [("plate_mount", build_plate(True))],
-         [0, 0.525, 2.064]),
+         [0, 0.50, 2.052]),
         ("plate_rear", [("plate_mount", build_plate(False))],
-         [0, 0.725, -2.064]),
+         [0, 0.70, -2.052]),
         ("trim", [(name, trim[name]) for name in
                   ("black_plastic", "black_gloss", "chrome",
-                   "silver_trim", "accent_copper")], None),
+                   "silver_trim", "paint", "indicator_amber",
+                   "reflector_red")], None),
+        ("cabin", list(build_cabin().items()), None),
+        ("decals", [("decal", build_decals())], None),
         ("wheel_FL", list(wheel_l.items()), [WHEEL_X, WHEEL_Y, WHEEL_FRONT_Z]),
         ("wheel_FR", list(wheel_r.items()), [-WHEEL_X, WHEEL_Y, WHEEL_FRONT_Z]),
         ("wheel_RL", list(wheel_l.items()), [WHEEL_X, WHEEL_Y, WHEEL_REAR_Z]),
         ("wheel_RR", list(wheel_r.items()), [-WHEEL_X, WHEEL_Y, WHEEL_REAR_Z]),
     ]
+
+
+def decal_atlas_png():
+    """1024x512 atlas: STEPWAY (top quarter), SANDERO (second quarter)."""
+    from PIL import Image, ImageDraw, ImageFont
+    img = Image.new("RGBA", (1024, 512), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    font = ImageFont.truetype(
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 92)
+    # UV v=0 is the bottom of the image in glTF; PIL y grows downward,
+    # so the STEPWAY band (v 0..0.25) is drawn at the bottom.
+    d.text((512, 448), "STEPWAY", font=font, fill=(225, 228, 230, 255),
+           anchor="mm")
+    d.text((512, 320), "S A N D E R O", font=font,
+           fill=(210, 213, 216, 255), anchor="mm")
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
 
 
 def write_glb(meshes, path):
@@ -717,14 +898,22 @@ def write_glb(meshes, path):
             mat["emissiveFactor"] = emissive
         if name == "lens_clear":
             mat["alphaMode"] = "BLEND"
+        if name == "decal":
+            mat["alphaMode"] = "BLEND"
+            mat["pbrMetallicRoughness"]["baseColorTexture"] = {"index": 0}
         materials.append(mat)
 
+    png = decal_atlas_png()
+    png_view = add_buffer(png, None)
+    buffer_views[png_view].pop("target", None)
     gltf = {
+        "images": [{"bufferView": png_view, "mimeType": "image/png"}],
+        "textures": [{"source": 0}],
         "asset": {
             "version": "2.0",
             "generator": "TEKHYAT N11 procedural car builder",
             "extras": {
-                "car": "Dacia Sandero Stepway Mk III 1.0 TCe 90",
+                "car": "Dacia Sandero Stepway II 1.5 dCi 90 (2015)",
                 "source": "Modelled for TEKHYAT N11",
             },
         },

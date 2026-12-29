@@ -488,6 +488,8 @@ def build_trim():
             chrome.cylinder_between((sign * cx, 0.815, 2.040),
                                     (sign * cx, 0.815, 2.056), r, 20)
         amber.box((sign * 0.80, 0.80, 2.045), (0.07, 0.09, 0.02))
+        chrome.box((sign * 0.55, 0.885, 2.048), (0.46, 0.022, 0.016),
+                   rot=(0, 0, sign * -0.06))
         # Taillight housing at the rear corner.
         gloss.prism_xy(
             [(sign * x, y) for x, y in
@@ -709,6 +711,13 @@ def build_decals():
             pts.reverse()
             uvs = [(1, 0), (0, 0), (0, 0.25), (1, 0.25)]
         g.polygon(pts, uvs=uvs)
+    # Honeycomb mesh over grille and lower intake.
+    g.polygon([(-0.50, 0.645, 2.052), (0.50, 0.645, 2.052),
+               (0.455, 0.865, 2.052), (-0.455, 0.865, 2.052)],
+              uvs=[(0, 0.50), (1, 0.50), (1, 0.75), (0, 0.75)])
+    g.polygon([(-0.72, 0.40, 2.042), (0.72, 0.40, 2.042),
+               (0.70, 0.58, 2.042), (-0.70, 0.58, 2.042)],
+              uvs=[(0, 0.50), (1, 0.50), (1, 0.75), (0, 0.75)])
     # SANDERO letters above the rear plate.
     g.polygon([(0.34, 0.815, -2.052), (-0.34, 0.815, -2.052),
                (-0.34, 0.875, -2.052), (0.34, 0.875, -2.052)],
@@ -855,6 +864,14 @@ def decal_atlas_png():
            anchor="mm")
     d.text((512, 320), "S A N D E R O", font=font,
            fill=(210, 213, 216, 255), anchor="mm")
+    # Honeycomb mesh for the grille / lower intake (v 0.5..0.75).
+    d.rectangle((0, 128, 1024, 256), fill=(14, 15, 17, 255))
+    for row in range(6):
+        for col in range(42):
+            cx = col * 25 + (12 if row % 2 else 0)
+            cy = 140 + row * 20
+            d.regular_polygon((cx, cy, 10), 6, rotation=30,
+                              outline=(72, 76, 82, 255), width=3)
     buf = io.BytesIO()
     img.save(buf, "PNG")
     return buf.getvalue()

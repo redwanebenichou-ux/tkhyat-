@@ -297,73 +297,109 @@ PROFILE_X = [0, .42, .74, .92, 1, 1, .985, .90, .62, .30, 0,
              -.30, -.62, -.90, -.985, -1, -1, -.92, -.74, -.42]
 
 
+def catmull_rom_closed(points, samples_per_span=3):
+    """Smooth closed spline through 2D control points."""
+    out = []
+    n = len(points)
+    for i in range(n):
+        p0, p1, p2, p3 = (points[(i - 1) % n], points[i],
+                          points[(i + 1) % n], points[(i + 2) % n])
+        for j in range(samples_per_span):
+            t = j / samples_per_span
+            t2, t3 = t * t, t * t * t
+            out.append(tuple(
+                0.5 * ((2 * p1[k]) + (-p0[k] + p2[k]) * t
+                       + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2
+                       + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)
+                for k in range(2)))
+    return out
+
+
+def smooth_interp(keys, z):
+    """Smoothstep interpolation between keyframes (no creases at keys)."""
+    if z <= keys[0][0]:
+        return keys[0][1:]
+    for a, b in zip(keys, keys[1:]):
+        if z <= b[0]:
+            t = (z - a[0]) / (b[0] - a[0])
+            t = t * t * (3 - 2 * t)
+            return tuple(a[i] + (b[i] - a[i]) * t for i in range(1, len(a)))
+    return keys[-1][1:]
+
+
 def body_profile(z, half_w, bottom, shoulder, top):
     arch = arch_height(z)
-    side_bottom = max(bottom + 0.02, arch - 0.11)
+    side_bottom = max(bottom + 0.02, arch - 0.10)
     arch_low = max(0.40, arch - 0.02)
     mid_low = max(0.62, arch + 0.03)
-    ys = [
-        bottom, bottom, side_bottom, arch_low, mid_low, shoulder - 0.13,
-        shoulder, top - 0.035, top - 0.008, top - 0.002, top,
-        top - 0.002, top - 0.008, top - 0.035, shoulder, shoulder - 0.13,
-        mid_low, arch_low, side_bottom, bottom,
+    # Control points (x fraction, y): bulging flank, tumblehome shoulder,
+    # crowned top panel. Spline-smoothed to 60 points per section.
+    ctrl = [
+        (0, bottom), (.45, bottom), (.78, side_bottom), (.94, arch_low),
+        (1.0, mid_low), (1.0, shoulder - 0.14), (.975, shoulder),
+        (.88, top - 0.030), (.60, top - 0.006), (.30, top - 0.001),
+        (0, top), (-.30, top - 0.001), (-.60, top - 0.006),
+        (-.88, top - 0.030), (-.975, shoulder), (-1.0, shoulder - 0.14),
+        (-1.0, mid_low), (-.94, arch_low), (-.78, side_bottom),
+        (-.45, bottom),
     ]
-    return [(f * half_w, y, z) for f, y in zip(PROFILE_X, ys)]
+    return [(f * half_w, y, z) for f, y in catmull_rom_closed(ctrl, 2)]
 
 
 def cabin_profile(z, half_w, bottom, shoulder, top):
-    ys = [
-        bottom, bottom, bottom + 0.03, bottom + 0.16, shoulder - 0.16,
-        shoulder - 0.05, shoulder, top - 0.045, top - 0.010, top - 0.002, top,
-        top - 0.002, top - 0.010, top - 0.045, shoulder, shoulder - 0.05,
-        shoulder - 0.16, bottom + 0.16, bottom + 0.03, bottom,
+    ctrl = [
+        (0, bottom), (.45, bottom), (.78, bottom + 0.03),
+        (.94, bottom + 0.16), (1.0, shoulder - 0.16),
+        (.985, shoulder - 0.05), (.955, shoulder), (.86, top - 0.040),
+        (.58, top - 0.008), (.30, top - 0.001), (0, top),
+        (-.30, top - 0.001), (-.58, top - 0.008), (-.86, top - 0.040),
+        (-.955, shoulder), (-.985, shoulder - 0.05),
+        (-1.0, shoulder - 0.16), (-.94, bottom + 0.16),
+        (-.78, bottom + 0.03), (-.45, bottom),
     ]
     pts = []
-    for f, y in zip(PROFILE_X, ys):
-        taper = 1.0 - 0.16 * max(0.0, (y - shoulder) / max(0.01, top - shoulder))
+    for f, y in catmull_rom_closed(ctrl, 2):
+        taper = 1.0 - 0.14 * max(0.0, (y - shoulder) / max(0.01, top - shoulder))
         pts.append((f * half_w * taper, y, z))
     return pts
 
 
 def build_body():
-    # z, half width, bottom, shoulder, top
+    # z, half width, bottom, shoulder, top — 2015 Stepway II proportions:
+    # short sloping bonnet, high beltline, upright tailgate.
     keys = [
-        (-2.04, .735, .34, .90, .985),
-        (-2.00, .845, .27, .96, 1.03),
-        (-1.90, .875, .225, .995, 1.055),
+        (-2.04, .72, .36, .88, .97),
+        (-2.00, .835, .28, .95, 1.025),
+        (-1.90, .872, .23, .99, 1.05),
         (-1.70, .878, .215, 1.005, 1.06),
         (-1.00, .878, .215, 1.01, 1.055),
         (-0.30, .875, .215, 1.015, 1.05),
         (0.35, .875, .215, 1.01, 1.04),
         (0.75, .878, .215, .995, 1.02),
-        (1.05, .878, .215, .965, .995),
-        (1.45, .878, .215, .925, .955),
-        (1.78, .87, .23, .885, .915),
-        (1.96, .84, .28, .845, .88),
-        (2.04, .75, .36, .80, .845),
+        (1.05, .878, .215, .96, .99),
+        (1.45, .875, .215, .915, .945),
+        (1.78, .865, .23, .87, .90),
+        (1.96, .83, .29, .825, .862),
+        (2.04, .74, .37, .785, .828),
     ]
-    zs = [k[0] for k in keys]
-    for centre in (WHEEL_REAR_Z, WHEEL_FRONT_Z):
-        zs.extend(centre + d for d in
-                  (-.395, -.34, -.26, -.17, -.085, 0, .085, .17, .26, .34, .395))
-    zs = sorted(set(round(z, 3) for z in zs))
+    zs = [round(-2.04 + 0.06 * i, 3) for i in range(69)]
     lower = Geom()
-    lower.loft([body_profile(z, *interp(keys, z)) for z in zs])
+    lower.loft([body_profile(z, *smooth_interp(keys, z)) for z in zs])
 
     cabin_keys = [
-        (-1.86, .66, .96, 1.06, 1.09),
-        (-1.74, .715, .96, 1.18, 1.23),
-        (-1.56, .745, .96, 1.38, 1.475),
-        (-1.34, .75, .96, 1.42, 1.53),
-        (-0.40, .745, .96, 1.43, 1.545),
-        (0.10, .735, .96, 1.425, 1.54),
-        (0.34, .715, .96, 1.39, 1.485),
-        (0.66, .70, .96, 1.14, 1.235),
-        (0.96, .685, .96, 1.02, 1.06),
+        (-1.86, .65, .96, 1.05, 1.085),
+        (-1.74, .71, .96, 1.17, 1.225),
+        (-1.56, .742, .96, 1.375, 1.47),
+        (-1.34, .748, .96, 1.418, 1.528),
+        (-0.40, .743, .96, 1.428, 1.543),
+        (0.10, .733, .96, 1.423, 1.538),
+        (0.34, .713, .96, 1.388, 1.483),
+        (0.66, .698, .96, 1.138, 1.233),
+        (0.96, .683, .96, 1.018, 1.058),
     ]
+    czs = [round(-1.86 + 0.055 * i, 3) for i in range(52)]
     cabin = Geom()
-    cabin.loft([cabin_profile(z, *interp(cabin_keys, z))
-                for z in [k[0] for k in cabin_keys]])
+    cabin.loft([cabin_profile(z, *smooth_interp(cabin_keys, z)) for z in czs])
     return lower.merged(cabin)
 
 
@@ -500,6 +536,19 @@ def build_trim():
         black.box((sign * 0.29, 1.06, 0.92), (0.50, 0.016, 0.026),
                   rot=(-0.70, 0, sign * 0.10))
     black.box((0.18, 1.13, -1.83), (0.36, 0.015, 0.024), rot=(0.62, 0, -0.5))
+    # Fuel flap (right rear wing), tailgate shut lines, bumper seams.
+    gloss.cylinder_between((0.884, 0.92, -1.62), (0.892, 0.92, -1.62),
+                           0.075, 24)
+    for sign in (1, -1):
+        gloss.box((sign * 0.66, 0.99, -2.038), (0.014, 0.30, 0.014))
+        gloss.box((sign * 0.80, 0.62, 1.99), (0.014, 0.30, 0.05),
+                  rot=(0, sign * 0.5, 0))
+        gloss.box((sign * 0.80, 0.60, -1.99), (0.014, 0.30, 0.05),
+                  rot=(0, -sign * 0.5, 0))
+        # Character line sweeping along the doors.
+        gloss.box((sign * 0.884, 0.80, -0.10), (0.012, 0.016, 1.85),
+                  rot=(0.012, 0, 0))
+    gloss.box((0, 1.055, -1.86), (1.30, 0.014, 0.03))
     # Hood creases.
     for sign in (1, -1):
         gloss.box((sign * 0.46, 0.985, 1.42), (0.016, 0.012, 0.95),
@@ -704,6 +753,11 @@ def build_wheel():
             bottom.indices.extend((a, c, b))
         tire.merged(ring).merged(bottom)
 
+    # Tread blocks around the circumference.
+    for i in range(28):
+        a = 2 * math.pi * i / 28
+        tire.box((0, 0.314 * math.sin(a), 0.314 * math.cos(a)),
+                 (0.17, 0.018, 0.045), rot=(a + math.pi / 2, 0, 0.18))
     dark = Geom()
     dark.lathe_x([(-0.082, 0.200), (0.082, 0.200)], segments=36)
     dark.disc_x((0.058, 0, 0), 0.198, segments=36)
@@ -740,7 +794,7 @@ MATERIALS = [
     ("paint", [0.72, 0.30, 0.10, 1.0], 0.35, 0.32, None),
     ("brakelight_emissive", [0.42, 0.006, 0.008, 1.0], 0.0, 0.18,
      [0.12, 0.0024, 0.0012]),
-    ("glass_tint", [0.012, 0.016, 0.020, 1.0], 0.0, 0.05, None),
+    ("glass_tint", [0.05, 0.07, 0.09, 0.42], 0.0, 0.05, None),
     ("headlight_emissive", [0.85, 0.88, 0.92, 1.0], 0.1, 0.15,
      [0.25, 0.2425, 0.225]),
     ("lens_clear", [0.90, 0.93, 0.95, 0.18], 0.0, 0.03, None),
@@ -856,16 +910,18 @@ def write_glb(meshes, path):
                 idx_type = 5123
             mins = [min(v[k] for v in geom.verts) for k in range(3)]
             maxs = [max(v[k] for v in geom.verts) for k in range(3)]
+            attrs = {
+                "POSITION": add_accessor(
+                    add_buffer(pos, 34962), 5126, len(geom.verts),
+                    "VEC3", (mins, maxs)),
+                "NORMAL": add_accessor(
+                    add_buffer(nrm, 34962), 5126, len(geom.normals), "VEC3"),
+            }
+            if mat_name in ("decal", "plate_mount"):
+                attrs["TEXCOORD_0"] = add_accessor(
+                    add_buffer(uv, 34962), 5126, len(geom.uvs), "VEC2")
             gltf_prims.append({
-                "attributes": {
-                    "POSITION": add_accessor(
-                        add_buffer(pos, 34962), 5126, len(geom.verts),
-                        "VEC3", (mins, maxs)),
-                    "NORMAL": add_accessor(
-                        add_buffer(nrm, 34962), 5126, len(geom.normals), "VEC3"),
-                    "TEXCOORD_0": add_accessor(
-                        add_buffer(uv, 34962), 5126, len(geom.uvs), "VEC2"),
-                },
+                "attributes": attrs,
                 "indices": add_accessor(
                     add_buffer(idx, 34963), idx_type, len(geom.indices),
                     "SCALAR"),
@@ -896,8 +952,11 @@ def write_glb(meshes, path):
         }
         if emissive:
             mat["emissiveFactor"] = emissive
-        if name == "lens_clear":
+        if name in ("lens_clear", "glass_tint"):
             mat["alphaMode"] = "BLEND"
+        if name == "paint":
+            mat["extensions"] = {"KHR_materials_clearcoat": {
+                "clearcoatFactor": 1.0, "clearcoatRoughnessFactor": 0.06}}
         if name == "decal":
             mat["alphaMode"] = "BLEND"
             mat["pbrMetallicRoughness"]["baseColorTexture"] = {"index": 0}
@@ -908,7 +967,7 @@ def write_glb(meshes, path):
     buffer_views[png_view].pop("target", None)
     gltf = {
         "images": [{"bufferView": png_view, "mimeType": "image/png"}],
-        "textures": [{"source": 0}],
+        "textures": [{"source": 0}], "extensionsUsed": ["KHR_materials_clearcoat"],
         "asset": {
             "version": "2.0",
             "generator": "TEKHYAT N11 procedural car builder",
